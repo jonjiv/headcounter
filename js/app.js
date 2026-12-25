@@ -16,7 +16,9 @@
   let added = [], removed = [];
   let tiles = [];        // {x,y,w,h,state,t}
   let threshold = M.threshold, marks = 'rings', run = 0;
+  let checked = new WeakSet(); // heads the user has passed the cursor over
   const born = new WeakMap();
+  const isChecked = p => p.hand || checked.has(p); // someone who added a head by hand has already looked at it
 
   // ---------- tally wheels ----------
   const reels = [];
@@ -103,7 +105,7 @@
 
   // ---------- counting ----------
   async function count() {
-    const id = ++run; cands = []; heads = []; added = []; removed = []; tiles = []; threshold = M.threshold; $('strict').value = toSlider(threshold); $('edit').checked = false; view.classList.remove('edit');
+    const id = ++run; cands = []; heads = []; added = []; removed = []; checked = new WeakSet(); tiles = []; threshold = M.threshold; $('strict').value = toSlider(threshold); $('edit').checked = false; view.classList.remove('edit');
     body.dataset.state = 'counting'; tally(0); progress(0, 'Sizing up the crowd'); fit(); draw();
     const t0 = performance.now();
     try {
@@ -131,7 +133,8 @@
   function facts() {
     if (body.dataset.state !== 'done') return;
     const auto = heads.filter(p => !p.hand), clear = auto.filter(p => p.s >= 0.6).length, f = n => n.toLocaleString();
-    const rows = [['Clear heads', f(clear)], ['Partly hidden or faint', f(auto.length - clear)]];
+    const seen = heads.filter(isChecked).length; $('uncheck').hidden = !auto.some(isChecked);
+    const rows = [['Checked by you', `${f(seen)} of ${f(heads.length)}`], ['Clear heads', f(clear)], ['Partly hidden or faint', f(auto.length - clear)]];
     if (added.length) rows.push(['Added by hand', f(added.length)]); if (removed.length) rows.push(['Removed by hand', f(removed.length)]);
     $('facts').innerHTML = rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
     $('strictout').textContent = threshold === M.threshold ? 'Recommended' : `${toSlider(threshold)}%`;
@@ -170,17 +173,17 @@
     if (marks !== 'off') paintMarks(g, now, z, ox, oy, W, H);
   }
   function paintMarks(g, now, z, ox, oy, W, H) {
-    const under = new Path2D(), over = new Path2D(), hand = new Path2D(), pops = [];
+    const under = new Path2D(), over = new Path2D(), hand = new Path2D(), seen = new Path2D(), pops = [];
     for (const p of heads) {
       const x = ox + p.x * z, y = oy + p.y * z, r0 = marks === 'dots' ? Math.max(1.6, Math.min(5, p.d * z * .16)) : Math.max(2.2, p.d * z * .52);
       if (x < -r0 || y < -r0 || x > W + r0 || y > H + r0) continue;
       const age = now - (born.get(p) ?? -1e9); if (age < 0) continue;
       if (age < 320) { const e = age / 320; pops.push([x, y, r0 * (2.1 - 1.1 * (1 - (1 - e) ** 3)), e]); continue; }
-      const q = p.hand ? hand : over; q.moveTo(x + r0, y); q.arc(x, y, r0, 0, 7); under.moveTo(x + r0, y); under.arc(x, y, r0, 0, 7);
+      const q = p.hand ? hand : checked.has(p) ? seen : over; q.moveTo(x + r0, y); q.arc(x, y, r0, 0, 7); under.moveTo(x + r0, y); under.arc(x, y, r0, 0, 7);
     }
     const lw = Math.max(1.2, Math.min(3, 1 + z * .6));
-    if (marks === 'dots') { g.lineWidth = 2; g.strokeStyle = 'rgba(6,24,31,.8)'; g.stroke(under); g.fillStyle = '#43e0f5'; g.fill(over); g.fillStyle = '#ffd84a'; g.fill(hand); }
-    else { g.lineWidth = lw + 1.6; g.strokeStyle = 'rgba(6,24,31,.55)'; g.stroke(under); g.lineWidth = lw; g.strokeStyle = '#43e0f5'; g.stroke(over); g.strokeStyle = '#ffd84a'; g.stroke(hand); }
+    if (marks === 'dots') { g.lineWidth = 2; g.strokeStyle = 'rgba(6,24,31,.8)'; g.stroke(under); g.fillStyle = '#43e0f5'; g.fill(over); g.fillStyle = '#ffd84a'; g.fill(hand); g.fillStyle = '#ff5cc8'; g.fill(seen); }
+    else { g.lineWidth = lw + 1.6; g.strokeStyle = 'rgba(6,24,31,.55)'; g.stroke(under); g.lineWidth = lw; g.strokeStyle = '#43e0f5'; g.stroke(over); g.strokeStyle = '#ffd84a'; g.stroke(hand); g.lineWidth = lw + 1; g.strokeStyle = '#ff5cc8'; g.stroke(seen); }
     for (const [x, y, r, e] of pops) { g.beginPath(); g.arc(x, y, r, 0, 7); g.lineWidth = lw + 1; g.strokeStyle = `rgba(200,248,255,${.35 + .65 * e})`; g.stroke(); }
   }
 
@@ -215,16 +218,29 @@
   $('strict').onchange = () => { $('live').textContent = `${heads.length} people counted`; };
   $('marks').onchange = e => { marks = e.target.value; draw(); };
   $('edit').onchange = e => view.classList.toggle('edit', e.target.checked);
+  $('uncheck').onclick = () => { checked = new WeakSet(); facts(); draw(); };
   $('zin').onclick = () => zoomAt(1.6); $('zout').onclick = () => zoomAt(1 / 1.6); $('zfit').onclick = fit;
   view.addEventListener('wheel', e => { e.preventDefault(); const r = view.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .002)), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
   view.addEventListener('keydown', e => {
     const s = 60, k = { ArrowLeft: [s, 0], ArrowRight: [-s, 0], ArrowUp: [0, s], ArrowDown: [0, -s] }[e.key];
     if (k && photo) { e.preventDefault(); ox += k[0]; oy += k[1]; clamp(); draw(); } else if (e.key === '+' || e.key === '=') zoomAt(1.4); else if (e.key === '-') zoomAt(1 / 1.4); else if (e.key === '0') fit();
   });
-  const ptr = new Map(); let moved = 0, pinch = 0;
-  view.addEventListener('pointerdown', e => { view.setPointerCapture(e.pointerId); ptr.set(e.pointerId, e); moved = 0; pinch = 0; view.classList.add('drag'); });
+  const ptr = new Map(); let moved = 0, pinch = 0, last = null; // last: where the hovering cursor was, in view pixels
+  // Check every head the cursor crossed since its last position, so a quick sweep does not skip any.
+  function hover(e) {
+    if (body.dataset.state !== 'done' || marks === 'off') { last = null; return; }
+    const r = view.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, a = last || { x, y }, dx = x - a.x, dy = y - a.y, len = dx * dx + dy * dy; let hit = false;
+    for (const p of heads) {
+      if (isChecked(p)) continue;
+      const px = ox + p.x * z, py = oy + p.y * z, t = len ? Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / len)) : 0;
+      if (Math.hypot(a.x + t * dx - px, a.y + t * dy - py) <= Math.max(4, p.d * z * .52)) { checked.add(p); hit = true; }
+    }
+    last = { x, y }; if (hit) { facts(); draw(); }
+  }
+  view.addEventListener('pointerleave', () => { last = null; });
+  view.addEventListener('pointerdown', e => { view.setPointerCapture(e.pointerId); ptr.set(e.pointerId, e); moved = 0; pinch = 0; last = null; view.classList.add('drag'); });
   view.addEventListener('pointermove', e => {
-    const p = ptr.get(e.pointerId); if (!p || !photo) return; const r = view.getBoundingClientRect();
+    const p = ptr.get(e.pointerId); if (!photo) return; if (!p) { hover(e); return; } // a drag pans, so it checks nothing const r = view.getBoundingClientRect();
     if (ptr.size === 2) {
       ptr.set(e.pointerId, e); const [a, b] = [...ptr.values()], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
       if (pinch) zoomAt(d / pinch, (a.clientX + b.clientX) / 2 - r.left, (a.clientY + b.clientY) / 2 - r.top); pinch = d; moved = 99; return;
@@ -232,7 +248,7 @@
     const dx = e.clientX - p.clientX, dy = e.clientY - p.clientY; moved += Math.abs(dx) + Math.abs(dy); ptr.set(e.pointerId, e);
     if (moved > 4) { ox += dx; oy += dy; clamp(); draw(); }
   });
-  const up = e => { const had = ptr.delete(e.pointerId); if (!ptr.size) view.classList.remove('drag'); if (had && e.type === 'pointerup' && moved <= 4 && !ptr.size && $('edit').checked && body.dataset.state === 'done') correct(e); };
+  const up = e => { const had = ptr.delete(e.pointerId); if (!ptr.size) view.classList.remove('drag'); if (had && e.type === 'pointerup' && moved <= 4 && !ptr.size && body.dataset.state === 'done') { if ($('edit').checked) correct(e); else hover(e); } }; // touch has no hover, so a tap checks
   view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
   function correct(e) {
     const r = view.getBoundingClientRect(), x = (e.clientX - r.left - ox) / z, y = (e.clientY - r.top - oy) / z; if (x < 0 || y < 0 || x > photo.w || y > photo.h) return;

@@ -1,4 +1,4 @@
-# Headcounter Beta 0.1
+# Headcounter Beta 0.2
 
 Counts the people in an overhead crowd photo, in the browser. No API, no libraries, no uploads.
 
@@ -14,6 +14,12 @@ Then open http://localhost:8765. Choose, drop or paste a photo, or pick one of t
 
 The three example photos are not in this repository because they belong to their photographers. The app works without them;
 `tools/evaluate.js` and `tools/train.swift` need them in a `Crowd examples` folder.
+
+## Check the count
+
+Pass the cursor over a ring to confirm it is a person (on a touch screen, tap it). It turns pink, and the panel shows how
+many heads you have checked. If a ring is not a person, turn on **Correct by hand** and click it to remove it. Heads you
+add yourself stay yellow and count as checked.
 
 ## How it counts
 

@@ -65,6 +65,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; height: 100dv
 [data-state="done"] .results { display: flex; }
 .facts { margin: 0; display: grid; grid-template-columns: 1fr auto; row-gap: 7px; border-top: 1px solid var(--line); padding-top: 16px; }
 .facts dt { color: var(--ink-2); } .facts dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.tip { margin: -8px 0 0; font-size: 14px; color: var(--ink-2); } .tip .link { padding: 0; }
+.swatch { white-space: nowrap; } .swatch::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 4px; border: 3px solid #ff5cc8; border-radius: 50%; box-shadow: 0 0 0 1px var(--ink-2); vertical-align: -1px; }
 .field { border: 0; margin: 0; padding: 0; display: block; }
 .field > span:first-child, legend { display: flex; justify-content: space-between; font-weight: 600; padding: 0; margin-bottom: 8px; }
 .field output { font-weight: 400; color: var(--ink-2); }
